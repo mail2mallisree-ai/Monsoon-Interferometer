@@ -58,7 +58,30 @@ if (!container || !canvas || !ctx) {
     monsoonState.overflowTimer = 0;
     monsoonState.baseRunoffRate = levelNumber === 1 ? 0.022 : 0.038;
 
-    if (levelNumber === 2) {
+    if (levelNumber === 1) {
+      sluiceGates.splice(
+        0,
+        sluiceGates.length,
+        { id: "sluice-1", type: "sluice", x: 250, y: 204, width: 28, height: 34, openRatio: 0.35, terrace: 0 },
+        { id: "sluice-2", type: "sluice", x: 448, y: 266, width: 30, height: 34, openRatio: 0.55, terrace: 1 },
+        { id: "sluice-3", type: "sluice", x: 640, y: 330, width: 32, height: 34, openRatio: 0.25, terrace: 2 },
+        { id: "sluice-4", type: "sluice", x: 348, y: 402, width: 32, height: 34, openRatio: 0.5, terrace: 3 }
+      );
+      waveSplitters.splice(
+        0,
+        waveSplitters.length,
+        { id: "splitter-1", type: "splitter", x: 350, y: 284, width: 34, height: 34, angle: 0, splitRatio: 0.5, vx: 0, vy: 0 },
+        { id: "splitter-2", type: "splitter", x: 540, y: 352, width: 34, height: 34, angle: Math.PI / 4, splitRatio: 0.7, vx: 0, vy: 0 },
+        { id: "splitter-3", type: "splitter", x: 490, y: 428, width: 34, height: 34, angle: -Math.PI / 6, splitRatio: 0.5, vx: 0, vy: 0 }
+      );
+      interferometers.splice(
+        0,
+        interferometers.length,
+        { id: "interf-1", type: "interferometer", x: 220, y: 352, width: 52, height: 38, phase: 0.25, coherence: 0.85 },
+        { id: "interf-2", type: "interferometer", x: 740, y: 428, width: 52, height: 38, phase: 0.6, coherence: 0.72 }
+      );
+      interactiveObjects.splice(0, interactiveObjects.length, ...sluiceGates, ...waveSplitters, ...interferometers);
+    } else if (levelNumber === 2) {
       sluiceGates.splice(
         0,
         sluiceGates.length,
@@ -415,9 +438,15 @@ if (!container || !canvas || !ctx) {
   });
 
   window.addEventListener("keydown", (event) => {
-    if (levelState.failed && (event.key === "r" || event.key === "R")) {
+    if ((levelState.failed || levelState.completed) && (event.key === "r" || event.key === "R")) {
       event.preventDefault();
       loadLevel(levelState.level);
+      return;
+    }
+
+    if (levelState.completed && levelState.level === 2 && event.key === "1") {
+      event.preventDefault();
+      loadLevel(1);
       return;
     }
 
@@ -1039,6 +1068,56 @@ if (!container || !canvas || !ctx) {
     ctx.restore();
   }
 
+  function drawOutcomeOverlay() {
+    if (!levelState.completed && !levelState.failed) {
+      return;
+    }
+
+    ctx.save();
+    ctx.fillStyle = "rgba(10, 18, 24, 0.62)";
+    ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+    const cardW = 460;
+    const cardH = 150;
+    const cardX = (GAME_WIDTH - cardW) / 2;
+    const cardY = (GAME_HEIGHT - cardH) / 2;
+
+    ctx.fillStyle = "rgba(18, 30, 38, 0.95)";
+    ctx.strokeStyle = levelState.failed ? "#eb8252" : "#76d6c1";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(cardX, cardY, cardW, cardH, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = levelState.failed ? "#eb8252" : "#76d6c1";
+    ctx.font = "700 22px sans-serif";
+    const heading = levelState.failed
+      ? "Monsoon Overflow!"
+      : levelState.level === 1
+        ? "Level 1 Complete!"
+        : "Level 2 Complete!";
+    ctx.fillText(heading, GAME_WIDTH / 2, cardY + 46);
+
+    ctx.fillStyle = "#e6f2f0";
+    ctx.font = "14px sans-serif";
+    const subtext = levelState.failed
+      ? "Sustained channel overflow breached the hillside terraces."
+      : "Destructive ripples cancelled and paddy flow stabilized.";
+    ctx.fillText(subtext, GAME_WIDTH / 2, cardY + 80);
+
+    ctx.fillStyle = "#b8d0cc";
+    ctx.font = "13px sans-serif";
+    const prompt = levelState.failed
+      ? "Press R to Restart Level"
+      : levelState.level === 1
+        ? "Press Space / Enter for Level 2   |   Press R to Replay"
+        : "Press R to Replay Level 2   |   Press 1 for Level 1";
+    ctx.fillText(prompt, GAME_WIDTH / 2, cardY + 116);
+    ctx.restore();
+  }
+
   function render(time) {
     const dt = gravityState.lastFrameTime ? Math.min(0.1, (time - gravityState.lastFrameTime) / 1000) : 0;
     gravityState.lastFrameTime = time;
@@ -1058,6 +1137,7 @@ if (!container || !canvas || !ctx) {
     drawInterferometers(time);
     drawMonsoonRain(time);
     drawLevelHud();
+    drawOutcomeOverlay();
   }
 
   function gameLoop(timestamp) {
