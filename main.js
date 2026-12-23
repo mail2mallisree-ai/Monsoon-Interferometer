@@ -13,6 +13,91 @@ if (!container || !canvas || !ctx) {
     status.textContent = "2D Canvas is unavailable in this browser.";
   }
 } else {
+  const playerState = {
+    pointerX: -1,
+    pointerY: -1,
+    hoveredId: null,
+    selectedId: null,
+  };
+
+  // Interactive game objects with explicit positions and dimensions (960x540 logical space)
+  const sluiceGates = [
+    { id: "sluice-1", type: "sluice", x: 250, y: 204, width: 28, height: 34, openRatio: 0.35, terrace: 0 },
+    { id: "sluice-2", type: "sluice", x: 448, y: 266, width: 30, height: 34, openRatio: 0.55, terrace: 1 },
+    { id: "sluice-3", type: "sluice", x: 640, y: 330, width: 32, height: 34, openRatio: 0.25, terrace: 2 },
+    { id: "sluice-4", type: "sluice", x: 348, y: 402, width: 32, height: 34, openRatio: 0.5, terrace: 3 },
+  ];
+
+  const waveSplitters = [
+    { id: "splitter-1", type: "splitter", x: 350, y: 284, width: 34, height: 34, angle: 0, splitRatio: 0.5 },
+    { id: "splitter-2", type: "splitter", x: 540, y: 352, width: 34, height: 34, angle: Math.PI / 4, splitRatio: 0.7 },
+    { id: "splitter-3", type: "splitter", x: 490, y: 428, width: 34, height: 34, angle: -Math.PI / 6, splitRatio: 0.5 },
+  ];
+
+  const interferometers = [
+    { id: "interf-1", type: "interferometer", x: 220, y: 352, width: 52, height: 38, phase: 0.25, coherence: 0.85 },
+    { id: "interf-2", type: "interferometer", x: 740, y: 428, width: 52, height: 38, phase: 0.6, coherence: 0.72 },
+  ];
+
+  const interactiveObjects = [...sluiceGates, ...waveSplitters, ...interferometers];
+
+  function getLogicalPointerPos(event) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((event.clientX - rect.left) / rect.width) * GAME_WIDTH,
+      y: ((event.clientY - rect.top) / rect.height) * GAME_HEIGHT,
+    };
+  }
+
+  function getObjectAt(px, py) {
+    for (let i = interactiveObjects.length - 1; i >= 0; i--) {
+      const obj = interactiveObjects[i];
+      const halfW = obj.width / 2;
+      const halfH = obj.height / 2;
+      if (px >= obj.x - halfW && px <= obj.x + halfW && py >= obj.y - halfH && py <= obj.y + halfH) {
+        return obj;
+      }
+    }
+    return null;
+  }
+
+  canvas.addEventListener("pointermove", (event) => {
+    const pos = getLogicalPointerPos(event);
+    playerState.pointerX = pos.x;
+    playerState.pointerY = pos.y;
+    const hit = getObjectAt(pos.x, pos.y);
+    playerState.hoveredId = hit ? hit.id : null;
+    canvas.style.cursor = hit ? "pointer" : "default";
+  });
+
+  canvas.addEventListener("pointerleave", () => {
+    playerState.hoveredId = null;
+    canvas.style.cursor = "default";
+  });
+
+  canvas.addEventListener("click", (event) => {
+    const pos = getLogicalPointerPos(event);
+    const hit = getObjectAt(pos.x, pos.y);
+    if (!hit) {
+      playerState.selectedId = null;
+      return;
+    }
+
+    playerState.selectedId = hit.id;
+
+    if (hit.type === "sluice") {
+      // Cycle sluice gate opening: 0.25 -> 0.5 -> 0.75 -> 1.0 -> 0.25
+      hit.openRatio = hit.openRatio >= 0.95 ? 0.25 : Math.round((hit.openRatio + 0.25) * 100) / 100;
+    } else if (hit.type === "splitter") {
+      // Rotate wave-splitter vane by 45 degrees and toggle split ratio
+      hit.angle = (hit.angle + Math.PI / 4) % (Math.PI * 2);
+      hit.splitRatio = hit.splitRatio === 0.5 ? 0.7 : 0.5;
+    } else if (hit.type === "interferometer") {
+      // Step phase alignment on the interferometer
+      hit.phase = Math.round(((hit.phase + 0.25) % 1) * 100) / 100;
+    }
+  });
+
   function configureCanvas() {
     const pixelRatio = window.devicePixelRatio || 1;
     canvas.width = GAME_WIDTH * pixelRatio;
@@ -162,33 +247,132 @@ if (!container || !canvas || !ctx) {
     });
   }
 
-  function drawSluiceGate(x, y, width, openRatio) {
+  function drawSluiceGate(gate) {
+    const { x, y, width, openRatio, id } = gate;
+    const innerW = width - 8;
     const pierW = 7;
     const gateH = 26;
+    const isHovered = playerState.hoveredId === id;
+    const isSelected = playerState.selectedId === id;
 
     // Stone piers
     ctx.fillStyle = "#5c665f";
-    ctx.fillRect(x - width / 2 - pierW, y - gateH, pierW, gateH + 8);
-    ctx.fillRect(x + width / 2, y - gateH, pierW, gateH + 8);
+    ctx.fillRect(x - innerW / 2 - pierW, y - gateH, pierW, gateH + 8);
+    ctx.fillRect(x + innerW / 2, y - gateH, pierW, gateH + 8);
 
     // Top timber crossbar
     ctx.fillStyle = "#5e432c";
-    ctx.fillRect(x - width / 2 - pierW - 2, y - gateH - 4, width + pierW * 2 + 4, 6);
+    ctx.fillRect(x - innerW / 2 - pierW - 2, y - gateH - 4, innerW + pierW * 2 + 4, 6);
 
     // Movable wooden sluice board
     const lift = openRatio * 14;
     ctx.fillStyle = "#7a583b";
-    ctx.fillRect(x - width / 2, y - gateH + 4 - lift, width, gateH - 6);
+    ctx.fillRect(x - innerW / 2, y - gateH + 4 - lift, innerW, gateH - 6);
 
     // Iron reinforcement & handle
     ctx.fillStyle = "#2b3336";
-    ctx.fillRect(x - width / 2, y - gateH + 10 - lift, width, 2);
+    ctx.fillRect(x - innerW / 2, y - gateH + 10 - lift, innerW, 2);
     ctx.fillRect(x - 2, y - gateH - 12 - lift, 4, 12);
     ctx.beginPath();
     ctx.arc(x, y - gateH - 13 - lift, 4, 0, Math.PI * 2);
-    ctx.strokeStyle = "#95a5a6";
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = isHovered || isSelected ? "#76d6c1" : "#95a5a6";
+    ctx.lineWidth = isHovered || isSelected ? 2 : 1.5;
     ctx.stroke();
+
+    if (isHovered || isSelected) {
+      ctx.strokeStyle = isSelected ? "#76d6c1" : "rgba(118, 214, 193, 0.65)";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x - width / 2 - 4, y - gateH - 6, width + 8, gateH + 16);
+    }
+  }
+
+  function drawWaveSplitters(time) {
+    waveSplitters.forEach((sp) => {
+      const isHovered = playerState.hoveredId === sp.id;
+      const isSelected = playerState.selectedId === sp.id;
+
+      ctx.save();
+      ctx.translate(sp.x, sp.y);
+
+      // Stone/iron base ring
+      ctx.fillStyle = "#3c4846";
+      ctx.beginPath();
+      ctx.arc(0, 0, 15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = isHovered || isSelected ? "#76d6c1" : "#7e918d";
+      ctx.lineWidth = isHovered || isSelected ? 2 : 1.5;
+      ctx.stroke();
+
+      // Rotating brass prism / wave-splitter vane
+      ctx.rotate(sp.angle);
+      ctx.fillStyle = "#c89b4b";
+      ctx.fillRect(-11, -3, 22, 6);
+      ctx.fillStyle = "#76d6c1";
+      ctx.beginPath();
+      ctx.moveTo(0, -10);
+      ctx.lineTo(7, 0);
+      ctx.lineTo(0, 10);
+      ctx.lineTo(-7, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      // Split wave-path indicators
+      const pulse = 0.55 + Math.sin(time * 0.006) * 0.25;
+      ctx.strokeStyle = `rgba(118, 214, 193, ${pulse})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(10, -4);
+      ctx.lineTo(22, -12);
+      ctx.moveTo(10, 4);
+      ctx.lineTo(22, 12);
+      ctx.stroke();
+
+      ctx.restore();
+    });
+  }
+
+  function drawInterferometers(time) {
+    interferometers.forEach((inf) => {
+      const isHovered = playerState.hoveredId === inf.id;
+      const isSelected = playerState.selectedId === inf.id;
+
+      ctx.save();
+      ctx.translate(inf.x, inf.y);
+
+      // Floating interferometer platform
+      ctx.fillStyle = "#223036";
+      ctx.strokeStyle = isHovered || isSelected ? "#76d6c1" : "#5e757a";
+      ctx.lineWidth = isHovered || isSelected ? 2 : 1.5;
+      ctx.beginPath();
+      ctx.roundRect(-inf.width / 2, -inf.height / 2, inf.width, inf.height, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // Dual-arm optical/wave guides
+      ctx.strokeStyle = "#c89b4b";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-18, 0);
+      ctx.lineTo(18, 0);
+      ctx.moveTo(0, -12);
+      ctx.lineTo(0, 12);
+      ctx.stroke();
+
+      // Phase-aligned interference fringe ring
+      const fringe = Math.sin(time * 0.005 + inf.phase * Math.PI * 2) * 0.5 + 0.5;
+      ctx.fillStyle = `rgba(118, 214, 193, ${0.35 + fringe * 0.55})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, 7, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Coherence bar
+      ctx.fillStyle = "#121c21";
+      ctx.fillRect(-16, 11, 32, 4);
+      ctx.fillStyle = "#76d6c1";
+      ctx.fillRect(-16, 11, 32 * inf.coherence, 4);
+
+      ctx.restore();
+    });
   }
 
   function drawLandscapeDetails() {
@@ -212,10 +396,7 @@ if (!container || !canvas || !ctx) {
     });
 
     // Sluice gates at channel junctions
-    drawSluiceGate(250, 204, 20, 0.35);
-    drawSluiceGate(448, 266, 22, 0.55);
-    drawSluiceGate(640, 330, 24, 0.25);
-    drawSluiceGate(348, 402, 24, 0.5);
+    sluiceGates.forEach(drawSluiceGate);
   }
 
   function drawMonsoonRain(time) {
@@ -238,6 +419,8 @@ if (!container || !canvas || !ctx) {
     drawTerraces(time);
     drawWaterChannels(time);
     drawLandscapeDetails();
+    drawWaveSplitters(time);
+    drawInterferometers(time);
     drawMonsoonRain(time);
   }
 
