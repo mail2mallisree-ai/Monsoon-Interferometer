@@ -30,11 +30,13 @@ if (!container || !canvas || !ctx) {
     title: "Level 1: Calm Hillside Paddy Sluice",
     introMode: true,
     completed: false,
+    failed: false,
   };
 
   function loadLevel(levelNumber) {
     levelState.level = levelNumber;
     levelState.completed = false;
+    levelState.failed = false;
     levelState.introMode = levelNumber === 1;
     levelState.title =
       levelNumber === 1
@@ -53,7 +55,8 @@ if (!container || !canvas || !ctx) {
 
     monsoonState.waterLevel = 0.25;
     monsoonState.overflowing = false;
-    monsoonState.baseRunoffRate = levelNumber === 1 ? 0.022 : 0.032;
+    monsoonState.overflowTimer = 0;
+    monsoonState.baseRunoffRate = levelNumber === 1 ? 0.022 : 0.038;
 
     if (levelNumber === 2) {
       sluiceGates.splice(
@@ -98,16 +101,18 @@ if (!container || !canvas || !ctx) {
 
   const OVERFLOW_THRESHOLD = 0.85;
   const MAX_WATER_LEVEL = 1.0;
+  const MAX_OVERFLOW_DURATION = 8; // seconds before overflow failure in Level 2
 
   const monsoonState = {
     waterLevel: 0.25,
     baseRunoffRate: 0.022, // per second
     overflowing: false,
+    overflowTimer: 0,
     channelFlowSpeed: 1,
   };
 
   function updateMonsoonRunoff(dt) {
-    if (dt <= 0) {
+    if (dt <= 0 || levelState.completed || levelState.failed) {
       return;
     }
 
@@ -119,6 +124,15 @@ if (!container || !canvas || !ctx) {
     monsoonState.waterLevel = clamp(monsoonState.waterLevel + netRate * dt, 0, MAX_WATER_LEVEL);
     monsoonState.overflowing = monsoonState.waterLevel >= OVERFLOW_THRESHOLD;
     monsoonState.channelFlowSpeed = 1 + monsoonState.waterLevel * 2.2 + (monsoonState.overflowing ? 1.2 : 0);
+
+    if (monsoonState.overflowing) {
+      monsoonState.overflowTimer += dt;
+      if (!levelState.introMode && monsoonState.overflowTimer >= MAX_OVERFLOW_DURATION) {
+        levelState.failed = true;
+      }
+    } else {
+      monsoonState.overflowTimer = Math.max(0, monsoonState.overflowTimer - dt * 0.5);
+    }
   }
 
   const GRAVITY_DIRECTIONS = [
@@ -377,6 +391,12 @@ if (!container || !canvas || !ctx) {
   });
 
   window.addEventListener("keydown", (event) => {
+    if (levelState.failed && (event.key === "r" || event.key === "R")) {
+      event.preventDefault();
+      loadLevel(levelState.level);
+      return;
+    }
+
     if (levelState.completed && levelState.level === 1 && (event.key === "Enter" || event.key === " ")) {
       event.preventDefault();
       loadLevel(2);
@@ -939,7 +959,12 @@ if (!container || !canvas || !ctx) {
 
     ctx.fillStyle = "#b8d0cc";
     ctx.font = "12px sans-serif";
-    if (levelState.completed) {
+    if (levelState.failed) {
+      ctx.fillStyle = "#eb8252";
+      ctx.fillText("Level 2 Failed: Monsoon overflow breached channels!", 26, 55);
+      ctx.fillStyle = "#b8d0cc";
+      ctx.fillText("Press R to retry Level 2.", 26, 74);
+    } else if (levelState.completed) {
       ctx.fillStyle = "#76d6c1";
       ctx.fillText(
         levelState.level === 1
