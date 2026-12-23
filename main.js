@@ -38,7 +38,9 @@ if (!container || !canvas || !ctx) {
     { label: "Right", x: 1, y: 0 },
   ];
   const GRAVITY_ROTATE_INTERVAL = 5;
-  const GRAVITY_DRIFT_SPEED = 6; // logical px per second
+  const GRAVITY_ACCEL = 180; // logical px/s^2
+  const GRAVITY_DAMPING = 0.92;
+  const BOUNCE_RESTITUTION = 0.25;
 
   const gravityState = {
     directionIndex: 0,
@@ -64,18 +66,84 @@ if (!container || !canvas || !ctx) {
     }
   }
 
+  function resolveObjectCollisions(sp) {
+    const halfW = sp.width / 2;
+    const halfH = sp.height / 2;
+
+    for (const other of interactiveObjects) {
+      if (other.id === sp.id) {
+        continue;
+      }
+
+      const overlapX = halfW + other.width / 2 - Math.abs(sp.x - other.x);
+      const overlapY = halfH + other.height / 2 - Math.abs(sp.y - other.y);
+
+      if (overlapX > 0 && overlapY > 0) {
+        if (overlapX < overlapY) {
+          const signX = sp.x < other.x ? -1 : 1;
+          sp.x += signX * overlapX;
+          sp.vx = -sp.vx * BOUNCE_RESTITUTION;
+        } else {
+          const signY = sp.y < other.y ? -1 : 1;
+          sp.y += signY * overlapY;
+          sp.vy = -sp.vy * BOUNCE_RESTITUTION;
+        }
+      }
+    }
+  }
+
   function applyGravityToMovableObjects(dt) {
     if (dt <= 0) {
       return;
     }
-    const stepX = gravityState.x * GRAVITY_DRIFT_SPEED * dt;
-    const stepY = gravityState.y * GRAVITY_DRIFT_SPEED * dt;
+
+    const damping = Math.pow(GRAVITY_DAMPING, dt * 60);
 
     for (const sp of waveSplitters) {
       if (playerState.draggingId === sp.id) {
+        sp.vx = 0;
+        sp.vy = 0;
         continue;
       }
-      moveWaveSplitter(sp, sp.x + stepX, sp.y + stepY);
+
+      // Accelerate according to current gravity direction
+      sp.vx = (sp.vx + gravityState.x * GRAVITY_ACCEL * dt) * damping;
+      sp.vy = (sp.vy + gravityState.y * GRAVITY_ACCEL * dt) * damping;
+
+      const halfW = sp.width / 2;
+      const halfH = sp.height / 2;
+      const minX = PLAYABLE_BOUNDS.minX + halfW;
+      const maxX = PLAYABLE_BOUNDS.maxX - halfW;
+      const minY = PLAYABLE_BOUNDS.minY + halfH;
+      const maxY = PLAYABLE_BOUNDS.maxY - halfH;
+
+      let nextX = sp.x + sp.vx * dt;
+      let nextY = sp.y + sp.vy * dt;
+
+      // Boundary collisions
+      if (nextX < minX) {
+        nextX = minX;
+        sp.vx = -sp.vx * BOUNCE_RESTITUTION;
+      } else if (nextX > maxX) {
+        nextX = maxX;
+        sp.vx = -sp.vx * BOUNCE_RESTITUTION;
+      }
+
+      if (nextY < minY) {
+        nextY = minY;
+        sp.vy = -sp.vy * BOUNCE_RESTITUTION;
+      } else if (nextY > maxY) {
+        nextY = maxY;
+        sp.vy = -sp.vy * BOUNCE_RESTITUTION;
+      }
+
+      sp.x = nextX;
+      sp.y = nextY;
+
+      // Object-to-object collisions and final boundary clamp
+      resolveObjectCollisions(sp);
+      sp.x = clamp(sp.x, minX, maxX);
+      sp.y = clamp(sp.y, minY, maxY);
     }
   }
 
@@ -101,9 +169,9 @@ if (!container || !canvas || !ctx) {
   ];
 
   const waveSplitters = [
-    { id: "splitter-1", type: "splitter", x: 350, y: 284, width: 34, height: 34, angle: 0, splitRatio: 0.5 },
-    { id: "splitter-2", type: "splitter", x: 540, y: 352, width: 34, height: 34, angle: Math.PI / 4, splitRatio: 0.7 },
-    { id: "splitter-3", type: "splitter", x: 490, y: 428, width: 34, height: 34, angle: -Math.PI / 6, splitRatio: 0.5 },
+    { id: "splitter-1", type: "splitter", x: 350, y: 284, width: 34, height: 34, angle: 0, splitRatio: 0.5, vx: 0, vy: 0 },
+    { id: "splitter-2", type: "splitter", x: 540, y: 352, width: 34, height: 34, angle: Math.PI / 4, splitRatio: 0.7, vx: 0, vy: 0 },
+    { id: "splitter-3", type: "splitter", x: 490, y: 428, width: 34, height: 34, angle: -Math.PI / 6, splitRatio: 0.5, vx: 0, vy: 0 },
   ];
 
   const interferometers = [
