@@ -332,7 +332,31 @@ if (!container || !canvas || !ctx) {
     return true;
   }
 
+  function triggerObjectAction(obj) {
+    if (!obj || levelState.failed) {
+      return;
+    }
+
+    if (obj.type === "sluice") {
+      // Cycle sluice gate opening: 0.25 -> 0.5 -> 0.75 -> 1.0 -> 0.25
+      obj.openRatio = obj.openRatio >= 0.95 ? 0.25 : Math.round((obj.openRatio + 0.25) * 100) / 100;
+      recordValidPlayerAction();
+    } else if (obj.type === "splitter") {
+      // Rotate wave-splitter vane by 45 degrees and toggle split ratio
+      obj.angle = (obj.angle + Math.PI / 4) % (Math.PI * 2);
+      obj.splitRatio = obj.splitRatio === 0.5 ? 0.7 : 0.5;
+      recordValidPlayerAction();
+    } else if (obj.type === "interferometer") {
+      // Step phase alignment on the interferometer
+      obj.phase = Math.round(((obj.phase + 0.25) % 1) * 100) / 100;
+      recordValidPlayerAction();
+    }
+  }
+
   canvas.addEventListener("pointerdown", (event) => {
+    if (levelState.failed || playerState.draggingId) {
+      return;
+    }
     const pos = getLogicalPointerPos(event);
     const hit = getObjectAt(pos.x, pos.y);
     if (hit && hit.type === "splitter") {
@@ -403,9 +427,30 @@ if (!container || !canvas || !ctx) {
       return;
     }
 
+    if (event.key === "Tab") {
+      event.preventDefault();
+      if (interactiveObjects.length === 0) {
+        return;
+      }
+      const currentIdx = interactiveObjects.findIndex((obj) => obj.id === playerState.selectedId);
+      const nextIdx = (currentIdx + 1) % interactiveObjects.length;
+      playerState.selectedId = interactiveObjects[nextIdx].id;
+      return;
+    }
+
     if (!playerState.selectedId) {
       return;
     }
+
+    if (event.key === "Enter" || event.key === " ") {
+      const selectedObj = interactiveObjects.find((obj) => obj.id === playerState.selectedId);
+      if (selectedObj) {
+        event.preventDefault();
+        triggerObjectAction(selectedObj);
+      }
+      return;
+    }
+
     const selected = waveSplitters.find((sp) => sp.id === playerState.selectedId);
     if (!selected) {
       return;
@@ -447,21 +492,7 @@ if (!container || !canvas || !ctx) {
     }
 
     playerState.selectedId = hit.id;
-
-    if (hit.type === "sluice") {
-      // Cycle sluice gate opening: 0.25 -> 0.5 -> 0.75 -> 1.0 -> 0.25
-      hit.openRatio = hit.openRatio >= 0.95 ? 0.25 : Math.round((hit.openRatio + 0.25) * 100) / 100;
-      recordValidPlayerAction();
-    } else if (hit.type === "splitter") {
-      // Rotate wave-splitter vane by 45 degrees and toggle split ratio
-      hit.angle = (hit.angle + Math.PI / 4) % (Math.PI * 2);
-      hit.splitRatio = hit.splitRatio === 0.5 ? 0.7 : 0.5;
-      recordValidPlayerAction();
-    } else if (hit.type === "interferometer") {
-      // Step phase alignment on the interferometer
-      hit.phase = Math.round(((hit.phase + 0.25) % 1) * 100) / 100;
-      recordValidPlayerAction();
-    }
+    triggerObjectAction(hit);
   });
 
   function configureCanvas() {
