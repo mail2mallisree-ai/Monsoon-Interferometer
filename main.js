@@ -260,6 +260,9 @@ if (!container || !canvas || !ctx) {
 
     splitter.x = clampedX;
     splitter.y = clampedY;
+    resolveObjectCollisions(splitter);
+    splitter.x = clamp(splitter.x, PLAYABLE_BOUNDS.minX + halfW, PLAYABLE_BOUNDS.maxX - halfW);
+    splitter.y = clamp(splitter.y, PLAYABLE_BOUNDS.minY + halfH, PLAYABLE_BOUNDS.maxY - halfH);
     return true;
   }
 
@@ -762,15 +765,16 @@ if (!container || !canvas || !ctx) {
       const rawCoherence = scalarSum > 0.001 ? clamp(resultant / scalarSum, 0, 1) : 0;
       const destructiveLevel = 1 - rawCoherence;
 
+      const targetThreshold = levelState.introMode ? 0.72 : ALIGNMENT_THRESHOLD;
       // Cancel destructive ripples when coherence is high enough
-      const cancelled = destructiveLevel <= 1 - ALIGNMENT_THRESHOLD;
+      const cancelled = destructiveLevel <= 1 - targetThreshold;
       if (!cancelled) {
         allDestructiveCancelled = false;
       }
 
       inf.coherence = Math.round(rawCoherence * 100) / 100;
       inf.destructiveLevel = destructiveLevel;
-      inf.aligned = rawCoherence >= ALIGNMENT_THRESHOLD;
+      inf.aligned = rawCoherence >= targetThreshold;
       totalCoherence += rawCoherence;
     }
 
@@ -872,7 +876,8 @@ if (!container || !canvas || !ctx) {
 
     ctx.fillStyle = "#e6f2f0";
     ctx.font = "600 13px sans-serif";
-    ctx.fillText(levelState.title, 26, 34);
+    const pct = Math.round(physicsState.overallCoherence * 100);
+    ctx.fillText(`${levelState.title} (${pct}% aligned)`, 26, 34);
 
     ctx.fillStyle = "#b8d0cc";
     ctx.font = "12px sans-serif";
@@ -881,9 +886,14 @@ if (!container || !canvas || !ctx) {
       ctx.fillText("Level 1 Complete! Calm paddy flow stabilized.", 26, 55);
       ctx.fillStyle = "#b8d0cc";
       ctx.fillText("Destructive ripples cancelled across all interferometers.", 26, 74);
+    } else if (monsoonState.overflowing) {
+      ctx.fillStyle = "#eb8252";
+      ctx.fillText("Overflow warning! Click sluice gates to drain runoff.", 26, 55);
+      ctx.fillStyle = "#b8d0cc";
+      ctx.fillText("Drag/Arrow-move splitters & click to align waves.", 26, 74);
     } else {
-      ctx.fillText("1. Drag wave-splitters (or Arrow/WASD) to reposition.", 26, 55);
-      ctx.fillText("2. Click splitters/sluices to align waves & cancel ripples.", 26, 74);
+      ctx.fillText("1. Drag splitters (or Arrow/WASD) to reposition.", 26, 55);
+      ctx.fillText("2. Click splitters/sluices to cancel destructive ripples.", 26, 74);
     }
     ctx.restore();
   }
