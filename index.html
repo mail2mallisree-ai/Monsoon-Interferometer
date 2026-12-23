@@ -9,23 +9,17 @@
     <script src="main.js" defer></script>
   </head>
   <body>
-    <main class="app">
-      <header class="app-header">
-        <p class="eyebrow">Monsoon Interferometer</p>
-        <h1>Canvas workspace</h1>
-        <p class="intro">A starting point for the interferometer visualization.</p>
-      </header>
-
-      <section class="canvas-panel" aria-label="Visualization">
+    <main class="game-viewport">
+      <div id="game-container" class="game-container">
         <canvas
-          id="visualization"
+          id="game-canvas"
           width="960"
           height="540"
-          aria-label="Monsoon Interferometer visualization canvas"
+          aria-label="Monsoon Interferometer 2D game canvas"
         >
           Your browser does not support the HTML canvas element.
         </canvas>
-      </section>
+      </div>
       <p class="status" id="canvas-status" role="status" aria-live="polite"></p>
     </main>
   </body>
