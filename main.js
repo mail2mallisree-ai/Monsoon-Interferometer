@@ -31,6 +31,31 @@ if (!container || !canvas || !ctx) {
     destructiveCancelled: false,
   };
 
+  const OVERFLOW_THRESHOLD = 0.85;
+  const MAX_WATER_LEVEL = 1.0;
+
+  const monsoonState = {
+    waterLevel: 0.25,
+    baseRunoffRate: 0.022, // per second
+    overflowing: false,
+    channelFlowSpeed: 1,
+  };
+
+  function updateMonsoonRunoff(dt) {
+    if (dt <= 0) {
+      return;
+    }
+
+    // Open sluice gates help drain/regulate runoff; closed gates cause faster buildup
+    const avgOpen =
+      sluiceGates.reduce((sum, gate) => sum + gate.openRatio, 0) / Math.max(1, sluiceGates.length);
+    const netRate = monsoonState.baseRunoffRate * (1.25 - avgOpen * 0.85);
+
+    monsoonState.waterLevel = clamp(monsoonState.waterLevel + netRate * dt, 0, MAX_WATER_LEVEL);
+    monsoonState.overflowing = monsoonState.waterLevel >= OVERFLOW_THRESHOLD;
+    monsoonState.channelFlowSpeed = 1 + monsoonState.waterLevel * 2.2 + (monsoonState.overflowing ? 1.2 : 0);
+  }
+
   const GRAVITY_DIRECTIONS = [
     { label: "Down", x: 0, y: 1 },
     { label: "Left", x: -1, y: 0 },
@@ -790,16 +815,49 @@ if (!container || !canvas || !ctx) {
     }
   }
 
+  function drawMonsoonRunoffEffects(time) {
+    const flowOffset = (time * 0.06 * monsoonState.channelFlowSpeed) % 48;
+
+    // Animated water movement streaks along the narrow terrace channels
+    ctx.save();
+    ctx.strokeStyle = monsoonState.overflowing
+      ? "rgba(235, 130, 82, 0.55)"
+      : `rgba(118, 214, 193, ${0.22 + monsoonState.waterLevel * 0.35})`;
+    ctx.lineWidth = monsoonState.overflowing ? 2.5 : 1.5;
+
+    for (const gate of sluiceGates) {
+      const y = gate.y + 8;
+      for (let i = -2; i <= 2; i++) {
+        const x = gate.x + i * 48 + flowOffset;
+        ctx.beginPath();
+        ctx.moveTo(x - 10, y);
+        ctx.lineTo(x + 10, y + 2);
+        ctx.stroke();
+      }
+    }
+
+    // Overflow surge indicator when water level exceeds threshold
+    if (monsoonState.overflowing) {
+      const pulse = 0.2 + Math.sin(time * 0.008) * 0.12;
+      ctx.fillStyle = `rgba(235, 130, 82, ${pulse})`;
+      ctx.fillRect(0, 0, GAME_WIDTH, 6);
+      ctx.fillRect(0, GAME_HEIGHT - 6, GAME_WIDTH, 6);
+    }
+    ctx.restore();
+  }
+
   function render(time) {
     const dt = gravityState.lastFrameTime ? Math.min(0.1, (time - gravityState.lastFrameTime) / 1000) : 0;
     gravityState.lastFrameTime = time;
 
+    updateMonsoonRunoff(dt);
     applyGravityToMovableObjects(dt);
     updateInterferometerPhysics(time);
     ctx.clearRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
     drawSkyAndHills();
     drawTerraces(time);
     drawWaterChannels(time);
+    drawMonsoonRunoffEffects(time);
     drawWaveInteractions(time);
     drawLandscapeDetails();
     drawWaveSplitters(time);
