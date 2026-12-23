@@ -31,6 +31,54 @@ if (!container || !canvas || !ctx) {
     destructiveCancelled: false,
   };
 
+  const GRAVITY_DIRECTIONS = [
+    { label: "Down", x: 0, y: 1 },
+    { label: "Left", x: -1, y: 0 },
+    { label: "Up", x: 0, y: -1 },
+    { label: "Right", x: 1, y: 0 },
+  ];
+  const GRAVITY_ROTATE_INTERVAL = 5;
+  const GRAVITY_DRIFT_SPEED = 6; // logical px per second
+
+  const gravityState = {
+    directionIndex: 0,
+    x: GRAVITY_DIRECTIONS[0].x,
+    y: GRAVITY_DIRECTIONS[0].y,
+    label: GRAVITY_DIRECTIONS[0].label,
+    actionCount: 0,
+    lastFrameTime: 0,
+  };
+
+  function rotateGravityClockwise() {
+    gravityState.directionIndex = (gravityState.directionIndex + 1) % GRAVITY_DIRECTIONS.length;
+    const nextDir = GRAVITY_DIRECTIONS[gravityState.directionIndex];
+    gravityState.x = nextDir.x;
+    gravityState.y = nextDir.y;
+    gravityState.label = nextDir.label;
+  }
+
+  function recordValidPlayerAction() {
+    gravityState.actionCount += 1;
+    if (gravityState.actionCount % GRAVITY_ROTATE_INTERVAL === 0) {
+      rotateGravityClockwise();
+    }
+  }
+
+  function applyGravityToMovableObjects(dt) {
+    if (dt <= 0) {
+      return;
+    }
+    const stepX = gravityState.x * GRAVITY_DRIFT_SPEED * dt;
+    const stepY = gravityState.y * GRAVITY_DRIFT_SPEED * dt;
+
+    for (const sp of waveSplitters) {
+      if (playerState.draggingId === sp.id) {
+        continue;
+      }
+      moveWaveSplitter(sp, sp.x + stepX, sp.y + stepY);
+    }
+  }
+
   const playerState = {
     pointerX: -1,
     pointerY: -1,
@@ -148,6 +196,9 @@ if (!container || !canvas || !ctx) {
 
   function endSplitterDrag() {
     if (playerState.draggingId) {
+      if (playerState.hasDragged) {
+        recordValidPlayerAction();
+      }
       playerState.draggingId = null;
       const hit = getObjectAt(playerState.pointerX, playerState.pointerY);
       canvas.style.cursor = hit ? (hit.type === "splitter" ? "grab" : "pointer") : "default";
@@ -189,7 +240,9 @@ if (!container || !canvas || !ctx) {
     }
 
     event.preventDefault();
-    moveWaveSplitter(selected, selected.x + dx, selected.y + dy);
+    if (moveWaveSplitter(selected, selected.x + dx, selected.y + dy)) {
+      recordValidPlayerAction();
+    }
   });
 
   canvas.addEventListener("click", (event) => {
@@ -210,13 +263,16 @@ if (!container || !canvas || !ctx) {
     if (hit.type === "sluice") {
       // Cycle sluice gate opening: 0.25 -> 0.5 -> 0.75 -> 1.0 -> 0.25
       hit.openRatio = hit.openRatio >= 0.95 ? 0.25 : Math.round((hit.openRatio + 0.25) * 100) / 100;
+      recordValidPlayerAction();
     } else if (hit.type === "splitter") {
       // Rotate wave-splitter vane by 45 degrees and toggle split ratio
       hit.angle = (hit.angle + Math.PI / 4) % (Math.PI * 2);
       hit.splitRatio = hit.splitRatio === 0.5 ? 0.7 : 0.5;
+      recordValidPlayerAction();
     } else if (hit.type === "interferometer") {
       // Step phase alignment on the interferometer
       hit.phase = Math.round(((hit.phase + 0.25) % 1) * 100) / 100;
+      recordValidPlayerAction();
     }
   });
 
@@ -667,6 +723,10 @@ if (!container || !canvas || !ctx) {
   }
 
   function render(time) {
+    const dt = gravityState.lastFrameTime ? Math.min(0.1, (time - gravityState.lastFrameTime) / 1000) : 0;
+    gravityState.lastFrameTime = time;
+
+    applyGravityToMovableObjects(dt);
     updateInterferometerPhysics(time);
     ctx.clearRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
     drawSkyAndHills();
