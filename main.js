@@ -32,6 +32,58 @@ if (!container || !canvas || !ctx) {
     completed: false,
   };
 
+  function loadLevel(levelNumber) {
+    levelState.level = levelNumber;
+    levelState.completed = false;
+    levelState.introMode = levelNumber === 1;
+    levelState.title =
+      levelNumber === 1
+        ? "Level 1: Calm Hillside Paddy Sluice"
+        : "Level 2: Multi-Node Monsoon Cascade";
+
+    playerState.selectedId = null;
+    playerState.hoveredId = null;
+    playerState.draggingId = null;
+
+    gravityState.directionIndex = 0;
+    gravityState.x = GRAVITY_DIRECTIONS[0].x;
+    gravityState.y = GRAVITY_DIRECTIONS[0].y;
+    gravityState.label = GRAVITY_DIRECTIONS[0].label;
+    gravityState.actionCount = 0;
+
+    monsoonState.waterLevel = 0.25;
+    monsoonState.overflowing = false;
+    monsoonState.baseRunoffRate = levelNumber === 1 ? 0.022 : 0.032;
+
+    if (levelNumber === 2) {
+      sluiceGates.splice(
+        0,
+        sluiceGates.length,
+        { id: "sluice-1", type: "sluice", x: 190, y: 196, width: 28, height: 34, openRatio: 0.25, terrace: 0 },
+        { id: "sluice-2", type: "sluice", x: 390, y: 248, width: 30, height: 34, openRatio: 0.5, terrace: 1 },
+        { id: "sluice-3", type: "sluice", x: 585, y: 306, width: 32, height: 34, openRatio: 0.25, terrace: 2 },
+        { id: "sluice-4", type: "sluice", x: 760, y: 368, width: 32, height: 34, openRatio: 0.5, terrace: 3 },
+        { id: "sluice-5", type: "sluice", x: 310, y: 424, width: 32, height: 34, openRatio: 0.25, terrace: 3 }
+      );
+      waveSplitters.splice(
+        0,
+        waveSplitters.length,
+        { id: "splitter-1", type: "splitter", x: 290, y: 268, width: 34, height: 34, angle: 0, splitRatio: 0.5, vx: 0, vy: 0 },
+        { id: "splitter-2", type: "splitter", x: 480, y: 332, width: 34, height: 34, angle: Math.PI / 4, splitRatio: 0.7, vx: 0, vy: 0 },
+        { id: "splitter-3", type: "splitter", x: 660, y: 396, width: 34, height: 34, angle: -Math.PI / 4, splitRatio: 0.5, vx: 0, vy: 0 },
+        { id: "splitter-4", type: "splitter", x: 430, y: 452, width: 34, height: 34, angle: Math.PI / 2, splitRatio: 0.7, vx: 0, vy: 0 }
+      );
+      interferometers.splice(
+        0,
+        interferometers.length,
+        { id: "interf-1", type: "interferometer", x: 185, y: 345, width: 52, height: 38, phase: 0.25, coherence: 0.5 },
+        { id: "interf-2", type: "interferometer", x: 520, y: 215, width: 52, height: 38, phase: 0.5, coherence: 0.5 },
+        { id: "interf-3", type: "interferometer", x: 800, y: 448, width: 52, height: 38, phase: 0.75, coherence: 0.5 }
+      );
+      interactiveObjects.splice(0, interactiveObjects.length, ...sluiceGates, ...waveSplitters, ...interferometers);
+    }
+  }
+
   function updateLevelState() {
     if (!levelState.completed && physicsState.aligned && !monsoonState.overflowing) {
       levelState.completed = true;
@@ -325,6 +377,12 @@ if (!container || !canvas || !ctx) {
   });
 
   window.addEventListener("keydown", (event) => {
+    if (levelState.completed && levelState.level === 1 && (event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      loadLevel(2);
+      return;
+    }
+
     if (!playerState.selectedId) {
       return;
     }
@@ -883,7 +941,13 @@ if (!container || !canvas || !ctx) {
     ctx.font = "12px sans-serif";
     if (levelState.completed) {
       ctx.fillStyle = "#76d6c1";
-      ctx.fillText("Level 1 Complete! Calm paddy flow stabilized.", 26, 55);
+      ctx.fillText(
+        levelState.level === 1
+          ? "Level 1 Complete! Press Space or Enter for Level 2."
+          : "Level 2 Complete! Multi-node cascade stabilized.",
+        26,
+        55
+      );
       ctx.fillStyle = "#b8d0cc";
       ctx.fillText("Destructive ripples cancelled across all interferometers.", 26, 74);
     } else if (monsoonState.overflowing) {
@@ -891,6 +955,10 @@ if (!container || !canvas || !ctx) {
       ctx.fillText("Overflow warning! Click sluice gates to drain runoff.", 26, 55);
       ctx.fillStyle = "#b8d0cc";
       ctx.fillText("Drag/Arrow-move splitters & click to align waves.", 26, 74);
+    } else if (levelState.level === 2) {
+      const actionsLeft = GRAVITY_ROTATE_INTERVAL - (gravityState.actionCount % GRAVITY_ROTATE_INTERVAL);
+      ctx.fillText(`Gravity: ${gravityState.label} (rotates in ${actionsLeft} actions)`, 26, 55);
+      ctx.fillText("Align all 3 interferometers & prevent channel overflow.", 26, 74);
     } else {
       ctx.fillText("1. Drag splitters (or Arrow/WASD) to reposition.", 26, 55);
       ctx.fillText("2. Click splitters/sluices to cancel destructive ripples.", 26, 74);
