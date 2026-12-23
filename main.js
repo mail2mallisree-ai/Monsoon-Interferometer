@@ -974,50 +974,67 @@ if (!container || !canvas || !ctx) {
   }
 
   function drawLevelHud() {
+    const alignPct = Math.round(physicsState.overallCoherence * 100);
+    const waterPct = Math.round(monsoonState.waterLevel * 100);
+    const actionsLeft = GRAVITY_ROTATE_INTERVAL - (gravityState.actionCount % GRAVITY_ROTATE_INTERVAL);
+
     ctx.save();
-    ctx.fillStyle = "rgba(14, 26, 34, 0.78)";
-    ctx.strokeStyle = levelState.completed ? "#76d6c1" : "rgba(118, 214, 193, 0.35)";
+    ctx.fillStyle = "rgba(14, 26, 34, 0.82)";
+    ctx.strokeStyle = levelState.failed
+      ? "#eb8252"
+      : levelState.completed
+        ? "#76d6c1"
+        : "rgba(118, 214, 193, 0.35)";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(14, 14, 390, 76, 8);
+    ctx.roundRect(14, 14, 430, 96, 8);
     ctx.fill();
     ctx.stroke();
 
+    // Level title
     ctx.fillStyle = "#e6f2f0";
     ctx.font = "600 13px sans-serif";
-    const pct = Math.round(physicsState.overallCoherence * 100);
-    ctx.fillText(`${levelState.title} (${pct}% aligned)`, 26, 34);
+    ctx.fillText(levelState.title, 26, 34);
 
-    ctx.fillStyle = "#b8d0cc";
+    // Metrics row: Actions, Gravity, Water, Ripple Alignment
     ctx.font = "12px sans-serif";
+    ctx.fillStyle = "#b8d0cc";
+    const gravityText = levelState.introMode
+      ? `Gravity: ${gravityState.label}`
+      : `Gravity: ${gravityState.label} (${actionsLeft}/5)`;
+    ctx.fillText(
+      `Actions: ${gravityState.actionCount}  |  ${gravityText}  |  Align: ${alignPct}%`,
+      26,
+      54
+    );
+
+    // Water level bar + percentage
+    ctx.fillStyle = monsoonState.overflowing ? "#eb8252" : "#b8d0cc";
+    ctx.fillText(`Water: ${waterPct}%`, 26, 73);
+    ctx.fillStyle = "#121c21";
+    ctx.fillRect(102, 64, 110, 8);
+    ctx.fillStyle = monsoonState.overflowing ? "#eb8252" : "#76d6c1";
+    ctx.fillRect(102, 64, 110 * clamp(monsoonState.waterLevel, 0, 1), 8);
+
+    // Success / Warning / Guidance message
     if (levelState.failed) {
       ctx.fillStyle = "#eb8252";
-      ctx.fillText("Level 2 Failed: Monsoon overflow breached channels!", 26, 55);
-      ctx.fillStyle = "#b8d0cc";
-      ctx.fillText("Press R to retry Level 2.", 26, 74);
+      ctx.fillText("Overflow breach! Press R to retry.", 26, 95);
     } else if (levelState.completed) {
       ctx.fillStyle = "#76d6c1";
       ctx.fillText(
         levelState.level === 1
-          ? "Level 1 Complete! Press Space or Enter for Level 2."
-          : "Level 2 Complete! Multi-node cascade stabilized.",
+          ? "Complete! Press Space or Enter for Level 2."
+          : "Level 2 Complete! All ripples cancelled.",
         26,
-        55
+        95
       );
-      ctx.fillStyle = "#b8d0cc";
-      ctx.fillText("Destructive ripples cancelled across all interferometers.", 26, 74);
     } else if (monsoonState.overflowing) {
       ctx.fillStyle = "#eb8252";
-      ctx.fillText("Overflow warning! Click sluice gates to drain runoff.", 26, 55);
-      ctx.fillStyle = "#b8d0cc";
-      ctx.fillText("Drag/Arrow-move splitters & click to align waves.", 26, 74);
-    } else if (levelState.level === 2) {
-      const actionsLeft = GRAVITY_ROTATE_INTERVAL - (gravityState.actionCount % GRAVITY_ROTATE_INTERVAL);
-      ctx.fillText(`Gravity: ${gravityState.label} (rotates in ${actionsLeft} actions)`, 26, 55);
-      ctx.fillText("Align all 3 interferometers & prevent channel overflow.", 26, 74);
+      ctx.fillText("Warning: Channel overflow! Click sluices to drain.", 26, 95);
     } else {
-      ctx.fillText("1. Drag splitters (or Arrow/WASD) to reposition.", 26, 55);
-      ctx.fillText("2. Click splitters/sluices to cancel destructive ripples.", 26, 74);
+      ctx.fillStyle = "#9ab8b3";
+      ctx.fillText("Drag/Arrow-move splitters; Click/Space to align.", 26, 95);
     }
     ctx.restore();
   }
