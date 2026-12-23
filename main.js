@@ -21,6 +21,15 @@ if (!container || !canvas || !ctx) {
   };
 
   const SPLITTER_MOVE_STEP = 12;
+  const WAVE_NUMBER = 0.045;
+  const WAVE_ATTENUATION = 0.0045;
+  const ALIGNMENT_THRESHOLD = 0.8;
+
+  const physicsState = {
+    overallCoherence: 0,
+    aligned: false,
+    destructiveCancelled: false,
+  };
 
   const playerState = {
     pointerX: -1,
@@ -526,11 +535,144 @@ if (!container || !canvas || !ctx) {
     }
   }
 
+  function updateInterferometerPhysics(time) {
+    // 1. Terrace-sluice mechanism: each sluice gate feeds wave energy into the system
+    const sluiceWaves = sluiceGates.map((gate) => ({
+      x: gate.x,
+      y: gate.y,
+      amplitude: 0.35 + gate.openRatio * 0.65,
+      phase: gate.terrace * 0.6 + gate.openRatio * Math.PI,
+    }));
+
+    // 2. Connect wave-splitter positions with ripple behaviour
+    const splitterWaves = waveSplitters.map((sp) => {
+      let incomingRe = 0;
+      let incomingIm = 0;
+      for (const sw of sluiceWaves) {
+        const dist = Math.hypot(sp.x - sw.x, sp.y - sw.y);
+        const atten = 1 / (1 + dist * WAVE_ATTENUATION);
+        const phi = sw.phase - dist * WAVE_NUMBER;
+        incomingRe += sw.amplitude * atten * Math.cos(phi);
+        incomingIm += sw.amplitude * atten * Math.sin(phi);
+      }
+      const inAmp = Math.hypot(incomingRe, incomingIm);
+      const inPhase = Math.atan2(incomingIm, incomingRe);
+
+      return {
+        splitter: sp,
+        ampA: inAmp * sp.splitRatio,
+        phaseA: inPhase + sp.angle,
+        ampB: inAmp * (1 - sp.splitRatio),
+        phaseB: inPhase - sp.angle,
+      };
+    });
+
+    // 3. Calculate wave interactions & cancel destructive ripples at each interferometer
+    let totalCoherence = 0;
+    let allDestructiveCancelled = true;
+
+    for (const inf of interferometers) {
+      let re = 0;
+      let im = 0;
+      let scalarSum = 0;
+
+      for (const sw of splitterWaves) {
+        const dx = inf.x - sw.splitter.x;
+        const dy = inf.y - sw.splitter.y;
+        const dist = Math.hypot(dx, dy);
+        const atten = 1 / (1 + dist * WAVE_ATTENUATION);
+        const travelPhase = dist * WAVE_NUMBER;
+        const infShift = inf.phase * Math.PI * 2;
+
+        const phiA = sw.phaseA - travelPhase + infShift;
+        const phiB = sw.phaseB - travelPhase + infShift;
+
+        const aA = sw.ampA * atten;
+        const aB = sw.ampB * atten;
+
+        re += aA * Math.cos(phiA) + aB * Math.cos(phiB);
+        im += aA * Math.sin(phiA) + aB * Math.sin(phiB);
+        scalarSum += aA + aB;
+      }
+
+      const resultant = Math.hypot(re, im);
+      const rawCoherence = scalarSum > 0.001 ? clamp(resultant / scalarSum, 0, 1) : 0;
+      const destructiveLevel = 1 - rawCoherence;
+
+      // Cancel destructive ripples when coherence is high enough
+      const cancelled = destructiveLevel <= 1 - ALIGNMENT_THRESHOLD;
+      if (!cancelled) {
+        allDestructiveCancelled = false;
+      }
+
+      inf.coherence = Math.round(rawCoherence * 100) / 100;
+      inf.destructiveLevel = destructiveLevel;
+      inf.aligned = rawCoherence >= ALIGNMENT_THRESHOLD;
+      totalCoherence += rawCoherence;
+    }
+
+    physicsState.overallCoherence = interferometers.length > 0 ? totalCoherence / interferometers.length : 0;
+    physicsState.destructiveCancelled = allDestructiveCancelled;
+    physicsState.aligned = interferometers.length > 0 && interferometers.every((inf) => inf.aligned);
+
+    if (status) {
+      const pct = Math.round(physicsState.overallCoherence * 100);
+      status.textContent = physicsState.aligned
+        ? `Wave alignment achieved (${pct}% coherence) — destructive ripples cancelled.`
+        : `Calibrating interferometer (${pct}% coherence) — shift splitters or adjust sluices.`;
+    }
+  }
+
+  function drawWaveInteractions(time) {
+    // Draw propagating ripples from each wave-splitter
+    for (const sp of waveSplitters) {
+      const ringPhase = (time * 0.0018) % 1;
+      const radius = 16 + ringPhase * 46;
+      const alpha = (1 - ringPhase) * 0.32;
+
+      ctx.save();
+      ctx.strokeStyle = `rgba(118, 214, 193, ${alpha})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, radius, sp.angle - 0.85, sp.angle + 0.85);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, radius * 0.78, sp.angle + Math.PI - 0.75, sp.angle + Math.PI + 0.75);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Draw destructive ripple indicators or cancellation rings at interferometers
+    for (const inf of interferometers) {
+      if (inf.aligned) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(118, 214, 193, 0.55)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(inf.x, inf.y, 26 + Math.sin(time * 0.005) * 3, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else if (inf.destructiveLevel > 0.25) {
+        ctx.save();
+        ctx.strokeStyle = `rgba(235, 130, 82, ${Math.min(0.65, inf.destructiveLevel * 0.7)})`;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(inf.x, inf.y, 24 + ((time * 0.02) % 12), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }
+
   function render(time) {
+    updateInterferometerPhysics(time);
     ctx.clearRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
     drawSkyAndHills();
     drawTerraces(time);
     drawWaterChannels(time);
+    drawWaveInteractions(time);
     drawLandscapeDetails();
     drawWaveSplitters(time);
     drawInterferometers(time);
