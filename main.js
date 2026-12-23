@@ -13,11 +13,26 @@ if (!container || !canvas || !ctx) {
     status.textContent = "2D Canvas is unavailable in this browser.";
   }
 } else {
+  const PLAYABLE_BOUNDS = {
+    minX: 0,
+    maxX: GAME_WIDTH,
+    minY: 0,
+    maxY: GAME_HEIGHT,
+  };
+
+  const SPLITTER_MOVE_STEP = 12;
+
   const playerState = {
     pointerX: -1,
     pointerY: -1,
     hoveredId: null,
     selectedId: null,
+    draggingId: null,
+    dragOffsetX: 0,
+    dragOffsetY: 0,
+    dragStartX: 0,
+    dragStartY: 0,
+    hasDragged: false,
   };
 
   // Interactive game objects with explicit positions and dimensions (960x540 logical space)
@@ -61,21 +76,119 @@ if (!container || !canvas || !ctx) {
     return null;
   }
 
+  function clamp(value, min, max) {
+    return Math.max(min, Math.min(max, value));
+  }
+
+  function moveWaveSplitter(splitter, targetX, targetY) {
+    if (!splitter || splitter.type !== "splitter") {
+      return false;
+    }
+
+    const halfW = splitter.width / 2;
+    const halfH = splitter.height / 2;
+    const clampedX = clamp(targetX, PLAYABLE_BOUNDS.minX + halfW, PLAYABLE_BOUNDS.maxX - halfW);
+    const clampedY = clamp(targetY, PLAYABLE_BOUNDS.minY + halfH, PLAYABLE_BOUNDS.maxY - halfH);
+
+    if (clampedX === splitter.x && clampedY === splitter.y) {
+      return false;
+    }
+
+    splitter.x = clampedX;
+    splitter.y = clampedY;
+    return true;
+  }
+
+  canvas.addEventListener("pointerdown", (event) => {
+    const pos = getLogicalPointerPos(event);
+    const hit = getObjectAt(pos.x, pos.y);
+    if (hit && hit.type === "splitter") {
+      playerState.selectedId = hit.id;
+      playerState.draggingId = hit.id;
+      playerState.dragOffsetX = pos.x - hit.x;
+      playerState.dragOffsetY = pos.y - hit.y;
+      playerState.dragStartX = pos.x;
+      playerState.dragStartY = pos.y;
+      playerState.hasDragged = false;
+      canvas.style.cursor = "grabbing";
+    }
+  });
+
   canvas.addEventListener("pointermove", (event) => {
     const pos = getLogicalPointerPos(event);
     playerState.pointerX = pos.x;
     playerState.pointerY = pos.y;
+
+    if (playerState.draggingId) {
+      const dragged = waveSplitters.find((sp) => sp.id === playerState.draggingId);
+      if (dragged) {
+        const dist = Math.hypot(pos.x - playerState.dragStartX, pos.y - playerState.dragStartY);
+        if (dist > 3) {
+          playerState.hasDragged = true;
+        }
+        moveWaveSplitter(dragged, pos.x - playerState.dragOffsetX, pos.y - playerState.dragOffsetY);
+        canvas.style.cursor = "grabbing";
+        return;
+      }
+    }
+
     const hit = getObjectAt(pos.x, pos.y);
     playerState.hoveredId = hit ? hit.id : null;
-    canvas.style.cursor = hit ? "pointer" : "default";
+    canvas.style.cursor = hit ? (hit.type === "splitter" ? "grab" : "pointer") : "default";
   });
+
+  function endSplitterDrag() {
+    if (playerState.draggingId) {
+      playerState.draggingId = null;
+      const hit = getObjectAt(playerState.pointerX, playerState.pointerY);
+      canvas.style.cursor = hit ? (hit.type === "splitter" ? "grab" : "pointer") : "default";
+    }
+  }
+
+  canvas.addEventListener("pointerup", endSplitterDrag);
+  canvas.addEventListener("pointercancel", endSplitterDrag);
 
   canvas.addEventListener("pointerleave", () => {
     playerState.hoveredId = null;
+    endSplitterDrag();
     canvas.style.cursor = "default";
   });
 
+  window.addEventListener("keydown", (event) => {
+    if (!playerState.selectedId) {
+      return;
+    }
+    const selected = waveSplitters.find((sp) => sp.id === playerState.selectedId);
+    if (!selected) {
+      return;
+    }
+
+    const step = event.shiftKey ? SPLITTER_MOVE_STEP * 2 : SPLITTER_MOVE_STEP;
+    let dx = 0;
+    let dy = 0;
+
+    if (event.key === "ArrowLeft" || event.key === "a" || event.key === "A") {
+      dx = -step;
+    } else if (event.key === "ArrowRight" || event.key === "d" || event.key === "D") {
+      dx = step;
+    } else if (event.key === "ArrowUp" || event.key === "w" || event.key === "W") {
+      dy = -step;
+    } else if (event.key === "ArrowDown" || event.key === "s" || event.key === "S") {
+      dy = step;
+    } else {
+      return;
+    }
+
+    event.preventDefault();
+    moveWaveSplitter(selected, selected.x + dx, selected.y + dy);
+  });
+
   canvas.addEventListener("click", (event) => {
+    if (playerState.hasDragged) {
+      playerState.hasDragged = false;
+      return;
+    }
+
     const pos = getLogicalPointerPos(event);
     const hit = getObjectAt(pos.x, pos.y);
     if (!hit) {
