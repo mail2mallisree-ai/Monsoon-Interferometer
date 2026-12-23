@@ -25,6 +25,19 @@ if (!container || !canvas || !ctx) {
   const WAVE_ATTENUATION = 0.0045;
   const ALIGNMENT_THRESHOLD = 0.8;
 
+  const levelState = {
+    level: 1,
+    title: "Level 1: Calm Hillside Paddy Sluice",
+    introMode: true,
+    completed: false,
+  };
+
+  function updateLevelState() {
+    if (!levelState.completed && physicsState.aligned && !monsoonState.overflowing) {
+      levelState.completed = true;
+    }
+  }
+
   const physicsState = {
     overallCoherence: 0,
     aligned: false,
@@ -86,7 +99,7 @@ if (!container || !canvas || !ctx) {
 
   function recordValidPlayerAction() {
     gravityState.actionCount += 1;
-    if (gravityState.actionCount % GRAVITY_ROTATE_INTERVAL === 0) {
+    if (!levelState.introMode && gravityState.actionCount % GRAVITY_ROTATE_INTERVAL === 0) {
       rotateGravityClockwise();
     }
   }
@@ -131,9 +144,10 @@ if (!container || !canvas || !ctx) {
         continue;
       }
 
-      // Accelerate according to current gravity direction
-      sp.vx = (sp.vx + gravityState.x * GRAVITY_ACCEL * dt) * damping;
-      sp.vy = (sp.vy + gravityState.y * GRAVITY_ACCEL * dt) * damping;
+      // Accelerate according to current gravity direction (gentle in Level 1 intro)
+      const accel = levelState.introMode ? GRAVITY_ACCEL * 0.25 : GRAVITY_ACCEL;
+      sp.vx = (sp.vx + gravityState.x * accel * dt) * damping;
+      sp.vy = (sp.vy + gravityState.y * accel * dt) * damping;
 
       const halfW = sp.width / 2;
       const halfH = sp.height / 2;
@@ -846,6 +860,34 @@ if (!container || !canvas || !ctx) {
     ctx.restore();
   }
 
+  function drawLevelHud() {
+    ctx.save();
+    ctx.fillStyle = "rgba(14, 26, 34, 0.78)";
+    ctx.strokeStyle = levelState.completed ? "#76d6c1" : "rgba(118, 214, 193, 0.35)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(14, 14, 390, 76, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#e6f2f0";
+    ctx.font = "600 13px sans-serif";
+    ctx.fillText(levelState.title, 26, 34);
+
+    ctx.fillStyle = "#b8d0cc";
+    ctx.font = "12px sans-serif";
+    if (levelState.completed) {
+      ctx.fillStyle = "#76d6c1";
+      ctx.fillText("Level 1 Complete! Calm paddy flow stabilized.", 26, 55);
+      ctx.fillStyle = "#b8d0cc";
+      ctx.fillText("Destructive ripples cancelled across all interferometers.", 26, 74);
+    } else {
+      ctx.fillText("1. Drag wave-splitters (or Arrow/WASD) to reposition.", 26, 55);
+      ctx.fillText("2. Click splitters/sluices to align waves & cancel ripples.", 26, 74);
+    }
+    ctx.restore();
+  }
+
   function render(time) {
     const dt = gravityState.lastFrameTime ? Math.min(0.1, (time - gravityState.lastFrameTime) / 1000) : 0;
     gravityState.lastFrameTime = time;
@@ -853,6 +895,7 @@ if (!container || !canvas || !ctx) {
     updateMonsoonRunoff(dt);
     applyGravityToMovableObjects(dt);
     updateInterferometerPhysics(time);
+    updateLevelState();
     ctx.clearRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
     drawSkyAndHills();
     drawTerraces(time);
@@ -863,6 +906,7 @@ if (!container || !canvas || !ctx) {
     drawWaveSplitters(time);
     drawInterferometers(time);
     drawMonsoonRain(time);
+    drawLevelHud();
   }
 
   function gameLoop(timestamp) {
