@@ -90,17 +90,26 @@ if (!container || !canvas || !ctx) {
     playerState.selectedId = null;
     playerState.hoveredId = null;
     playerState.draggingId = null;
+    playerState.pointerX = -1;
+    playerState.pointerY = -1;
+    playerState.hasDragged = false;
 
     gravityState.directionIndex = 0;
     gravityState.x = GRAVITY_DIRECTIONS[0].x;
     gravityState.y = GRAVITY_DIRECTIONS[0].y;
     gravityState.label = GRAVITY_DIRECTIONS[0].label;
     gravityState.actionCount = 0;
+    gravityState.lastFrameTime = 0;
 
     monsoonState.waterLevel = 0.25;
     monsoonState.overflowing = false;
     monsoonState.overflowTimer = 0;
+    monsoonState.channelFlowSpeed = 1;
     monsoonState.baseRunoffRate = levelNumber === 1 ? 0.022 : 0.038;
+
+    physicsState.overallCoherence = 0;
+    physicsState.aligned = false;
+    physicsState.destructiveCancelled = false;
 
     if (levelNumber === 1) {
       sluiceGates.splice(
@@ -262,45 +271,45 @@ if (!container || !canvas || !ctx) {
         }
       }
     }
+  }
 
-    function resolveChannelBoundaryCollisions(sp) {
-      const radius = Math.max(sp.width, sp.height) * 0.5;
+  function resolveChannelBoundaryCollisions(sp) {
+    const radius = Math.max(sp.width, sp.height) * 0.5;
 
-      for (const channel of CHANNEL_BOUNDARIES) {
-        const dx = channel.x2 - channel.x1;
-        const dy = channel.y2 - channel.y1;
-        const lengthSquared = dx * dx + dy * dy;
-        if (lengthSquared === 0) {
-          continue;
+    for (const channel of CHANNEL_BOUNDARIES) {
+      const dx = channel.x2 - channel.x1;
+      const dy = channel.y2 - channel.y1;
+      const lengthSquared = dx * dx + dy * dy;
+      if (lengthSquared === 0) {
+        continue;
+      }
+
+      const t = clamp(((sp.x - channel.x1) * dx + (sp.y - channel.y1) * dy) / lengthSquared, 0, 1);
+      const closestX = channel.x1 + dx * t;
+      const closestY = channel.y1 + dy * t;
+      let normalX = sp.x - closestX;
+      let normalY = sp.y - closestY;
+      let distance = Math.hypot(normalX, normalY);
+      const wallDistance = channel.w / 2 + radius;
+
+      if (distance < wallDistance) {
+        if (distance < 0.001) {
+          normalX = -dy / Math.sqrt(lengthSquared);
+          normalY = dx / Math.sqrt(lengthSquared);
+          distance = 0;
+        } else {
+          normalX /= distance;
+          normalY /= distance;
         }
 
-        const t = clamp(((sp.x - channel.x1) * dx + (sp.y - channel.y1) * dy) / lengthSquared, 0, 1);
-        const closestX = channel.x1 + dx * t;
-        const closestY = channel.y1 + dy * t;
-        let normalX = sp.x - closestX;
-        let normalY = sp.y - closestY;
-        let distance = Math.hypot(normalX, normalY);
-        const wallDistance = channel.w / 2 + radius;
+        const overlap = wallDistance - distance;
+        sp.x += normalX * overlap;
+        sp.y += normalY * overlap;
 
-        if (distance < wallDistance) {
-          if (distance < 0.001) {
-            normalX = -dy / Math.sqrt(lengthSquared);
-            normalY = dx / Math.sqrt(lengthSquared);
-            distance = 0;
-          } else {
-            normalX /= distance;
-            normalY /= distance;
-          }
-
-          const overlap = wallDistance - distance;
-          sp.x += normalX * overlap;
-          sp.y += normalY * overlap;
-
-          const velocityAlongNormal = sp.vx * normalX + sp.vy * normalY;
-          if (velocityAlongNormal < 0) {
-            sp.vx -= (1 + BOUNCE_RESTITUTION) * velocityAlongNormal * normalX;
-            sp.vy -= (1 + BOUNCE_RESTITUTION) * velocityAlongNormal * normalY;
-          }
+        const velocityAlongNormal = sp.vx * normalX + sp.vy * normalY;
+        if (velocityAlongNormal < 0) {
+          sp.vx -= (1 + BOUNCE_RESTITUTION) * velocityAlongNormal * normalX;
+          sp.vy -= (1 + BOUNCE_RESTITUTION) * velocityAlongNormal * normalY;
         }
       }
     }
