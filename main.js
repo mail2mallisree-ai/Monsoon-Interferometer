@@ -530,20 +530,23 @@ if (!container || !canvas || !ctx) {
   });
 
   window.addEventListener("keydown", (event) => {
-    if ((levelState.failed || levelState.completed) && (event.key === "r" || event.key === "R")) {
+    if (event.key === "r" || event.key === "R") {
       event.preventDefault();
-      loadLevel(levelState.level);
+      saveLevelState(levelState.level);
+      loadLevel(levelState.level, true);
       return;
     }
 
     if (levelState.completed && levelState.level === 2 && event.key === "1") {
       event.preventDefault();
+      saveLevelState(2);
       loadLevel(1);
       return;
     }
 
     if (levelState.completed && levelState.level === 1 && (event.key === "Enter" || event.key === " ")) {
       event.preventDefault();
+      saveLevelState(1);
       loadLevel(2);
       return;
     }
@@ -596,6 +599,7 @@ if (!container || !canvas || !ctx) {
     event.preventDefault();
     if (moveWaveSplitter(selected, selected.x + dx, selected.y + dy)) {
       recordValidPlayerAction();
+      saveLevelState(levelState.level);
     }
   });
 
@@ -721,14 +725,7 @@ if (!container || !canvas || !ctx) {
 
   function drawWaterChannels(time) {
     // Narrow stone-lined channels connecting upper hillside to lower terraces
-    const channels = [
-      { x1: 240, y1: 185, x2: 260, y2: 256, w: 18 },
-      { x1: 440, y1: 248, x2: 455, y2: 320, w: 20 },
-      { x1: 630, y1: 312, x2: 650, y2: 392, w: 22 },
-      { x1: 340, y1: 384, x2: 355, y2: 472, w: 22 },
-    ];
-
-    channels.forEach((ch, idx) => {
+    CHANNEL_BOUNDARIES.forEach((ch, idx) => {
       // Stone channel walls
       ctx.fillStyle = "#49534c";
       ctx.beginPath();
