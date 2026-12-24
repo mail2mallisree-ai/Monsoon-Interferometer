@@ -20,6 +20,13 @@ if (!container || !canvas || !ctx) {
     maxY: GAME_HEIGHT,
   };
 
+  const CHANNEL_BOUNDARIES = [
+    { x1: 240, y1: 185, x2: 260, y2: 256, w: 18 },
+    { x1: 440, y1: 248, x2: 455, y2: 320, w: 20 },
+    { x1: 630, y1: 312, x2: 650, y2: 392, w: 22 },
+    { x1: 340, y1: 384, x2: 355, y2: 472, w: 22 },
+  ];
+
   const SPLITTER_MOVE_STEP = 12;
   const WAVE_NUMBER = 0.045;
   const WAVE_ATTENUATION = 0.0045;
@@ -33,7 +40,44 @@ if (!container || !canvas || !ctx) {
     failed: false,
   };
 
-  function loadLevel(levelNumber) {
+  function saveLevelState(levelNumber) {
+    levelStates[levelNumber] = {
+      level: { ...levelState },
+      gravity: { ...gravityState },
+      monsoon: { ...monsoonState },
+      physics: { ...physicsState },
+      player: { ...playerState },
+      sluiceGates: sluiceGates.map((gate) => ({ ...gate })),
+      waveSplitters: waveSplitters.map((splitter) => ({ ...splitter })),
+      interferometers: interferometers.map((interferometer) => ({ ...interferometer })),
+    };
+  }
+
+  function loadLevel(levelNumber, reset = false) {
+    if (!reset) {
+      const saved = levelStates[levelNumber];
+      if (saved) {
+        Object.assign(levelState, saved.level);
+        Object.assign(gravityState, saved.gravity);
+        Object.assign(monsoonState, saved.monsoon);
+        Object.assign(physicsState, saved.physics);
+        Object.assign(playerState, saved.player);
+        sluiceGates.splice(0, sluiceGates.length, ...saved.sluiceGates.map((gate) => ({ ...gate })));
+        waveSplitters.splice(0, waveSplitters.length, ...saved.waveSplitters.map((splitter) => ({ ...splitter })));
+        interferometers.splice(
+          0,
+          interferometers.length,
+          ...saved.interferometers.map((interferometer) => ({ ...interferometer }))
+        );
+        interactiveObjects.splice(0, interactiveObjects.length, ...sluiceGates, ...waveSplitters, ...interferometers);
+        return;
+      }
+    }
+
+    if (reset) {
+      levelStates[levelNumber] = undefined;
+    }
+
     levelState.level = levelNumber;
     levelState.completed = false;
     levelState.failed = false;
@@ -124,7 +168,7 @@ if (!container || !canvas || !ctx) {
 
   const OVERFLOW_THRESHOLD = 0.85;
   const MAX_WATER_LEVEL = 1.0;
-  const MAX_OVERFLOW_DURATION = 8; // seconds before overflow failure in Level 2
+  const MAX_OVERFLOW_DURATION = 12; // seconds before overflow failure in Level 1
 
   const monsoonState = {
     waterLevel: 0.25,
@@ -150,7 +194,8 @@ if (!container || !canvas || !ctx) {
 
     if (monsoonState.overflowing) {
       monsoonState.overflowTimer += dt;
-      if (!levelState.introMode && monsoonState.overflowTimer >= MAX_OVERFLOW_DURATION) {
+      const overflowDuration = levelState.introMode ? MAX_OVERFLOW_DURATION : 8;
+      if (monsoonState.overflowTimer >= overflowDuration) {
         levelState.failed = true;
       }
     } else {
@@ -308,6 +353,7 @@ if (!container || !canvas || !ctx) {
   ];
 
   const interactiveObjects = [...sluiceGates, ...waveSplitters, ...interferometers];
+  const levelStates = {};
 
   function getLogicalPointerPos(event) {
     const rect = canvas.getBoundingClientRect();
