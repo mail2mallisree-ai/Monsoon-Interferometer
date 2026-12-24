@@ -262,6 +262,48 @@ if (!container || !canvas || !ctx) {
         }
       }
     }
+
+    function resolveChannelBoundaryCollisions(sp) {
+      const radius = Math.max(sp.width, sp.height) * 0.5;
+
+      for (const channel of CHANNEL_BOUNDARIES) {
+        const dx = channel.x2 - channel.x1;
+        const dy = channel.y2 - channel.y1;
+        const lengthSquared = dx * dx + dy * dy;
+        if (lengthSquared === 0) {
+          continue;
+        }
+
+        const t = clamp(((sp.x - channel.x1) * dx + (sp.y - channel.y1) * dy) / lengthSquared, 0, 1);
+        const closestX = channel.x1 + dx * t;
+        const closestY = channel.y1 + dy * t;
+        let normalX = sp.x - closestX;
+        let normalY = sp.y - closestY;
+        let distance = Math.hypot(normalX, normalY);
+        const wallDistance = channel.w / 2 + radius;
+
+        if (distance < wallDistance) {
+          if (distance < 0.001) {
+            normalX = -dy / Math.sqrt(lengthSquared);
+            normalY = dx / Math.sqrt(lengthSquared);
+            distance = 0;
+          } else {
+            normalX /= distance;
+            normalY /= distance;
+          }
+
+          const overlap = wallDistance - distance;
+          sp.x += normalX * overlap;
+          sp.y += normalY * overlap;
+
+          const velocityAlongNormal = sp.vx * normalX + sp.vy * normalY;
+          if (velocityAlongNormal < 0) {
+            sp.vx -= (1 + BOUNCE_RESTITUTION) * velocityAlongNormal * normalX;
+            sp.vy -= (1 + BOUNCE_RESTITUTION) * velocityAlongNormal * normalY;
+          }
+        }
+      }
+    }
   }
 
   function applyGravityToMovableObjects(dt) {
@@ -315,6 +357,7 @@ if (!container || !canvas || !ctx) {
 
       // Object-to-object collisions and final boundary clamp
       resolveObjectCollisions(sp);
+      resolveChannelBoundaryCollisions(sp);
       sp.x = clamp(sp.x, minX, maxX);
       sp.y = clamp(sp.y, minY, maxY);
     }
@@ -396,13 +439,14 @@ if (!container || !canvas || !ctx) {
     splitter.x = clampedX;
     splitter.y = clampedY;
     resolveObjectCollisions(splitter);
+    resolveChannelBoundaryCollisions(splitter);
     splitter.x = clamp(splitter.x, PLAYABLE_BOUNDS.minX + halfW, PLAYABLE_BOUNDS.maxX - halfW);
     splitter.y = clamp(splitter.y, PLAYABLE_BOUNDS.minY + halfH, PLAYABLE_BOUNDS.maxY - halfH);
     return true;
   }
 
   function triggerObjectAction(obj) {
-    if (!obj || levelState.failed) {
+    if (!obj || levelState.failed || levelState.completed) {
       return;
     }
 
@@ -420,10 +464,11 @@ if (!container || !canvas || !ctx) {
       obj.phase = Math.round(((obj.phase + 0.25) % 1) * 100) / 100;
       recordValidPlayerAction();
     }
+    saveLevelState(levelState.level);
   }
 
   canvas.addEventListener("pointerdown", (event) => {
-    if (levelState.failed || playerState.draggingId) {
+    if (levelState.failed || levelState.completed || playerState.draggingId) {
       return;
     }
     const pos = getLogicalPointerPos(event);
@@ -467,6 +512,7 @@ if (!container || !canvas || !ctx) {
     if (playerState.draggingId) {
       if (playerState.hasDragged) {
         recordValidPlayerAction();
+        saveLevelState(levelState.level);
       }
       playerState.draggingId = null;
       const hit = getObjectAt(playerState.pointerX, playerState.pointerY);
